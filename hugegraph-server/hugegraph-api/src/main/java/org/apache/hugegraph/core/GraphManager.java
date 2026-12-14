@@ -294,7 +294,9 @@ public final class GraphManager {
             // Load graphs configured in local conf/graphs directory
             Map<String, String> graphConfigs =
                     ConfigUtil.scanGraphsDir(this.graphsDir);
-            this.localGraphs = graphConfigs.keySet();
+            this.localGraphs = graphConfigs.keySet().stream()
+                                           .map(this::defaultSpaceGraphName)
+                                           .collect(Collectors.toSet());
             this.loadGraphsFromLocal(graphConfigs);
         } else {
             this.localGraphs = ImmutableSet.of();
@@ -1327,7 +1329,7 @@ public final class GraphManager {
             String name = conf.getKey();
             String graphConfPath = conf.getValue();
             HugeFactory.checkGraphName(name, "rest-server.properties");
-            this.localConfigGraphs.add(name);
+            this.localConfigGraphs.add(this.defaultSpaceGraphName(name));
             try {
                 this.loadGraph(name, graphConfPath);
             } catch (Throwable e) {
@@ -2442,8 +2444,8 @@ public final class GraphManager {
                 }
                 String[] parts = graphName.split(DELIMITER);
                 if (parts.length < 2 ||
-                    this.localGraphs.contains(parts[1]) ||
-                    this.localConfigGraphs.contains(parts[1])) {
+                    this.localGraphs.contains(graphName) ||
+                    this.localConfigGraphs.contains(graphName)) {
                     continue;
                 }
                 // A local create publishes the graph before writing its config, and a
@@ -2803,14 +2805,13 @@ public final class GraphManager {
             }
         }
         boolean grpcThread = Thread.currentThread().getName().contains("grpc");
-        if (this.localGraphs.contains(name)) {
+        String graphName = spaceGraphName(graphSpace, name);
+        if (this.localGraphs.contains(graphName)) {
             throw new HugeException("Can't delete graph '%s' loaded from " +
                                     "local config. Please delete config file " +
                                     "and restart HugeGraphServer if really " +
                                     "want to delete it.", name);
         }
-
-        String graphName = spaceGraphName(graphSpace, name);
         boolean destructive = clear || this.failedDestructiveClears.contains(g);
         if (destructive && g.closed() && this.clearedGraphs.get(graphName) != g) {
             // A non-clearing close cannot certify that destructive deletion completed.
